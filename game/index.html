@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Starlight Salvage</title>
+<style>
+  :root {
+    --ink: #050912;
+    --panel: rgba(7, 15, 26, 0.82);
+    --line: rgba(126, 226, 214, 0.22);
+    --cyan: #74f3e2;
+    --amber: #ffcb72;
+    --gold: #ffd98a;
+    --text: #cddbe7;
+    --dim: #7b8fa6;
+    --mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, "Courier New", monospace;
+    --sans: "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--ink); color: var(--text); font-family: var(--sans); }
+  #space { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  #hud { position: fixed; inset: 0; pointer-events: none; }
+  #hud::after {
+    content: ""; position: absolute; inset: 0; pointer-events: none;
+    background:
+      radial-gradient(ellipse at 50% 45%, rgba(0,0,0,0) 45%, rgba(0,0,0,0.55) 100%),
+      repeating-linear-gradient(0deg, rgba(255,255,255,0.018) 0 1px, rgba(0,0,0,0) 1px 3px);
+  }
+  .brand {
+    position: absolute; left: 22px; top: 18px; display: flex; align-items: baseline; gap: 10px;
+    letter-spacing: 0.26em; font-family: var(--mono); font-size: 12px; color: var(--cyan);
+    text-shadow: 0 0 14px rgba(116, 243, 226, 0.35);
+  }
+  .brand .mark { font-size: 15px; color: var(--amber); text-shadow: 0 0 12px rgba(255,203,114,0.5); }
+  .brand em { font-style: normal; color: var(--dim); letter-spacing: 0.16em; font-size: 10px; }
+  .gauges { position: absolute; left: 22px; top: 44px; display: flex; gap: 10px; align-items: stretch; }
+  .gauge {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 4px;
+    padding: 8px 12px; min-width: 96px; position: relative; overflow: hidden;
+    box-shadow: 0 8px 30px rgba(0,0,0,0.35), inset 0 1px 0 rgba(255,255,255,0.04);
+  }
+  .gauge label { display: block; font-family: var(--mono); font-size: 9px; letter-spacing: 0.22em; color: var(--dim); margin-bottom: 3px; }
+  .gauge b { font-family: var(--mono); font-weight: 600; font-size: 20px; color: var(--text); letter-spacing: 0.02em; }
+  .gauge small { font-family: var(--mono); font-size: 10px; color: var(--dim); margin-left: 3px; }
+  .gauge.fuel { min-width: 172px; }
+  .gauge.fuel b { color: var(--cyan); }
+  .gauge.fuel b.low { color: #ff8a6a; }
+  .bar { height: 4px; background: rgba(116,243,226,0.12); margin-top: 6px; border-radius: 2px; overflow: hidden; }
+  .bar i { display: block; height: 100%; width: 100%; background: linear-gradient(90deg, #2fbfb2, #9dffe9); box-shadow: 0 0 10px rgba(116,243,226,0.6); transition: width 0.2s linear; }
+  #scope-line {
+    margin: 0 16px 10px; font-family: var(--mono); font-size: 8.5px; letter-spacing: 0.13em;
+    color: #8398ad; border-bottom: 1px solid rgba(126,226,214,0.14); padding-bottom: 8px;
+  }
+  #log-panel {
+    position: absolute; right: 20px; top: 18px; bottom: 18px; width: 300px;
+    background: linear-gradient(180deg, rgba(9,19,31,0.9), rgba(5,11,20,0.88));
+    border: 1px solid var(--line); border-radius: 5px; padding: 14px 0 0;
+    display: flex; flex-direction: column;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.05);
+    backdrop-filter: blur(3px);
+  }
+  #log-panel h2 { margin: 0 16px; font-family: var(--mono); font-size: 10.5px; letter-spacing: 0.26em; color: var(--cyan); font-weight: 600; }
+  #log-panel .count { margin: 4px 16px 4px; font-family: var(--mono); font-size: 9px; letter-spacing: 0.14em; color: var(--dim); }
+  #log-list { list-style: none; margin: 0; padding: 0 8px 0 12px; overflow: hidden; flex: 1; }
+  #log-list li {
+    display: flex; gap: 9px; padding: 8px 4px 9px 2px; border-bottom: 1px dashed rgba(126,226,214,0.1);
+    animation: slidein 0.35s ease both;
+  }
+  @keyframes slidein { from { opacity: 0; transform: translateX(8px); } to { opacity: 1; transform: none; } }
+  #log-list .idx { font-family: var(--mono); font-size: 9px; color: var(--dim); padding-top: 2px; min-width: 14px; }
+  #log-list h3 { margin: 0; font-size: 12.5px; font-weight: 600; color: var(--text); letter-spacing: 0.02em; }
+  #log-list .meta { margin: 2px 0 3px; font-family: var(--mono); font-size: 8.5px; letter-spacing: 0.08em; color: #6fc7bd; text-transform: uppercase; }
+  #log-list .lore { margin: 0; font-size: 10.5px; line-height: 1.42; color: #93a6b8; }
+  #log-list li.chart h3 { color: var(--gold); }
+  #log-list li.chart .meta { color: var(--amber); }
+  #log-list li.chart { background: linear-gradient(90deg, rgba(255,203,114,0.07), transparent 70%); }
+  #log-empty { margin: 2px 18px; font-size: 11px; line-height: 1.5; color: #6c8096; }
+  #log-empty.hide { display: none; }
+  #log-foot {
+    margin-top: 8px; padding: 9px 16px 11px; border-top: 1px solid rgba(126,226,214,0.14);
+    font-family: var(--mono); font-size: 8.5px; letter-spacing: 0.12em; color: var(--dim);
+    display: flex; justify-content: space-between; gap: 8px;
+  }
+  #log-foot b { color: var(--text); font-weight: 500; }
+  #prompt {
+    position: absolute; left: 50%; bottom: 66px; transform: translateX(-50%);
+    font-family: var(--mono); font-size: 12px; letter-spacing: 0.1em; color: var(--text);
+    background: rgba(6,14,24,0.86); border: 1px solid rgba(255,203,114,0.35); border-radius: 4px;
+    padding: 8px 14px; white-space: nowrap; opacity: 0; transition: opacity 0.2s ease;
+    box-shadow: 0 0 24px rgba(255,203,114,0.12);
+  }
+  #prompt.show { opacity: 1; }
+  #prompt .key { background: var(--amber); color: #1a1206; border-radius: 3px; padding: 1px 6px; font-weight: 700; margin-right: 6px; }
+  #hint {
+    position: absolute; left: 50%; bottom: 22px; transform: translateX(-50%);
+    font-family: var(--mono); font-size: 9.5px; letter-spacing: 0.16em; color: #62758b; white-space: nowrap;
+  }
+  #hint b { color: #9fb4c7; font-weight: 500; }
+  #banner {
+    position: absolute; left: 50%; top: 132px; transform: translateX(-50%) translateY(-8px);
+    font-family: var(--mono); font-size: 12px; letter-spacing: 0.16em; color: var(--amber);
+    background: rgba(20,14,4,0.86); border: 1px solid rgba(255,203,114,0.4); border-radius: 3px;
+    padding: 8px 16px; opacity: 0; transition: opacity 0.25s ease, transform 0.25s ease;
+    text-align: center; max-width: 620px;
+  }
+  #banner.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  .overlay {
+    position: absolute; inset: 0; display: none; pointer-events: none;
+  }
+  .overlay.show { display: block; }
+  .card {
+    position: absolute; left: 60px; top: 50%; transform: translateY(-50%);
+    width: 540px; padding: 30px 34px 28px;
+    background: linear-gradient(160deg, rgba(9,19,31,0.95), rgba(4,9,17,0.94));
+    border: 1px solid rgba(126,226,214,0.28); border-left: 2px solid var(--amber);
+    border-radius: 4px; box-shadow: 0 30px 90px rgba(0,0,0,0.6);
+    pointer-events: auto;
+  }
+  .card.win { border-left-color: var(--gold); }
+  .card.lose { border-left-color: #ff7a5c; }
+  .eyebrow { font-family: var(--mono); font-size: 9.5px; letter-spacing: 0.3em; color: #77bdb4; margin-bottom: 14px; }
+  .card h1 {
+    margin: 0; font-family: var(--sans); font-weight: 800; font-size: 54px; line-height: 0.94;
+    letter-spacing: 0.03em; color: #f3f8ff;
+    text-shadow: 0 0 34px rgba(116,243,226,0.22);
+  }
+  .card h1 em {
+    display: block; font-style: normal; color: var(--gold);
+    text-shadow: 0 0 38px rgba(255,203,114,0.32);
+  }
+  .card .tagline { margin: 16px 0 20px; font-size: 13px; line-height: 1.6; color: #9db1c4; max-width: 430px; }
+  .controls { display: grid; grid-template-columns: 1fr 1fr; gap: 5px 16px; margin-bottom: 22px; }
+  .controls div { font-family: var(--mono); font-size: 9.5px; letter-spacing: 0.08em; color: #7d92a8; display: flex; align-items: center; gap: 8px; }
+  .controls kbd {
+    font-family: var(--mono); font-size: 9px; background: rgba(126,226,214,0.1); color: #b9f6ec;
+    border: 1px solid rgba(126,226,214,0.28); border-radius: 3px; padding: 2px 5px; min-width: 26px; text-align: center;
+  }
+  .btn {
+    pointer-events: auto; font-family: var(--mono); font-size: 12px; letter-spacing: 0.22em;
+    background: linear-gradient(180deg, #ffd98a, #f0b453); color: #1d1403; border: 0; border-radius: 3px;
+    padding: 13px 26px; cursor: pointer; font-weight: 700;
+    box-shadow: 0 0 30px rgba(255,203,114,0.28), inset 0 1px 0 rgba(255,255,255,0.5);
+  }
+  .btn:hover { filter: brightness(1.08); }
+  .brief { margin-top: 16px; font-size: 10.5px; line-height: 1.55; color: #708499; border-top: 1px solid rgba(126,226,214,0.14); padding-top: 12px; }
+  .brief b { color: var(--amber); font-weight: 600; }
+  .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; margin: 20px 0 24px; background: rgba(126,226,214,0.1); border: 1px solid rgba(126,226,214,0.14); }
+  .stats div { background: rgba(4,10,18,0.85); padding: 11px 14px; }
+  .stats label { display: block; font-family: var(--mono); font-size: 8px; letter-spacing: 0.2em; color: #6d8299; margin-bottom: 3px; }
+  .stats b { font-family: var(--mono); font-size: 19px; font-weight: 600; color: var(--cyan); }
+  .stats b.gold { color: var(--gold); }
+  .paused { position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%); text-align: center; }
+  .paused h1 { font-size: 44px; margin: 0 0 8px; }
+  .paused p { font-family: var(--mono); font-size: 10px; letter-spacing: 0.2em; color: #8aa0b6; margin: 0; }
+  .hide { display: none !important; }
+</style>
+</head>
+<body>
+<canvas id="space" aria-label="Starlight Salvage: pilot a salvage tug across the Outer Verge"></canvas>
+<div id="hud">
+  <div class="brand"><span class="mark">&#9672;</span> STARLIGHT SALVAGE <em>OUTER VERGE / LICENSE 77-B</em></div>
+  <div class="gauges">
+    <div class="gauge fuel"><label>FUEL CELLS</label><b id="fuel-value">100</b><small>/ 100</small><div class="bar"><i id="fuel-bar"></i></div></div>
+    <div class="gauge"><label>CARGO</label><b id="cargo-value">0</b><small>salvage</small></div>
+    <div class="gauge"><label>STAR CHARTS</label><b id="charts-value">0</b><small>/ 6</small></div>
+  </div>
+  <aside id="log-panel">
+    <h2>DISCOVERY LOG</h2>
+    <p class="count" id="log-count">0 ENTRIES</p>
+    <p id="scope-line">0 CHARTED · 19 ON SCOPE · SECTOR D4</p>
+    <p id="log-empty">No sites charted yet. Fly close to a contact and press E to scan it.</p>
+    <ol id="log-list"></ol>
+    <div id="log-foot"><span>SALVAGE &nbsp;<b id="foot-cargo">0</b></span><span>CHARTS &nbsp;<b id="foot-charts">0</b>/6</span><span id="foot-beacon">BEACON DARK</span></div>
+  </aside>
+
+  <div id="prompt"></div>
+  <div id="banner"></div>
+  <div id="hint"><b>W</b> thrust &nbsp; <b>A/D</b> turn &nbsp; <b>S</b> retro &nbsp; <b>E</b> scan &nbsp; <b>CLICK</b> set course &nbsp; <b>M</b> mute &nbsp; <b>P</b> pause &nbsp; <b>R</b> restart</div>
+
+  <section class="overlay" id="title-screen">
+    <div class="card">
+      <div class="eyebrow">DEEP SALVAGE &nbsp;/&nbsp; SIX CHARTS &nbsp;/&nbsp; ONE BEACON</div>
+      <h1>STARLIGHT<em>SALVAGE</em></h1>
+      <p class="tagline">Six star charts were scattered when the survey line <b>Halcyon Wake</b> went dark. Fly the Verge, strip the wrecks, and light the Far Beacon before your cells run dry.</p>
+      <div class="controls">
+        <div><kbd>W</kbd> THRUST / BURN</div>
+        <div><kbd>A</kbd><kbd>D</kbd> TURN</div>
+        <div><kbd>E</kbd> SCAN / SALVAGE</div>
+        <div><kbd>S</kbd> RETRO THRUST</div>
+        <div><kbd>CLICK</kbd> SET A COURSE</div>
+        <div><kbd>P</kbd> PAUSE &nbsp;<kbd>M</kbd> MUTE</div>
+      </div>
+      <button class="btn" id="start-btn">BEGIN EXPEDITION</button>
+      <p class="brief">Every burn costs fuel. <b>Scans refill your tanks</b> on ice worlds and comet tails. Six charts open the Far Beacon; a dry tank leaves you drifting.</p>
+    </div>
+  </section>
+
+  <section class="overlay" id="win-screen">
+    <div class="card win">
+      <div class="eyebrow">FAR BEACON &nbsp;/&nbsp; SIGNAL LOCKED</div>
+      <h1 style="font-size:44px">BEACON<em>LIT</em></h1>
+      <p class="tagline">The six charts align and the Verge answers back. Somewhere beyond the beacon, a hundred dead ships change course toward home.</p>
+      <div class="stats">
+        <div><label>STAR CHARTS</label><b class="gold">6 / 6</b></div>
+        <div><label>SALVAGE BANKED</label><b id="win-cargo">0</b></div>
+        <div><label>SITES CHARTED</label><b id="win-sites">0</b></div>
+        <div><label>FLIGHT TIME</label><b id="win-time">0:00</b></div>
+      </div>
+      <button class="btn" id="win-btn">FLY AGAIN</button>
+    </div>
+  </section>
+
+  <section class="overlay" id="lose-screen">
+    <div class="card lose">
+      <div class="eyebrow">FUEL EMPTY &nbsp;/&nbsp; DRIVE COLD</div>
+      <h1 style="font-size:46px">ADRIFT<em>IN THE VERGE</em></h1>
+      <p class="tagline" id="lose-line">The last cell burns out and the Verge goes quiet. Your log is the only thing still transmitting.</p>
+      <div class="stats">
+        <div><label>STAR CHARTS</label><b class="gold" id="lose-charts">0 / 6</b></div>
+        <div><label>SALVAGE ABOARD</label><b id="lose-cargo">0</b></div>
+        <div><label>SITES CHARTED</label><b id="lose-sites">0</b></div>
+        <div><label>DISTANCE DRIFTED</label><b id="lose-dist">0</b></div>
+      </div>
+      <button class="btn" id="lose-btn">TRY AGAIN</button>
+    </div>
+  </section>
+
+  <section class="overlay" id="pause-screen">
+    <div class="paused"><h1>PAUSED</h1><p>PRESS P TO RESUME THE BURN</p></div>
+  </section>
+</div>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
